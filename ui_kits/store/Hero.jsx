@@ -27,7 +27,14 @@ function Hero({ onAdd, added, product, variants, status, sizes, selected, onSele
   }, []);
 
   const v1 = selected || (variants || []).find((v) => v.jars === 1) || (variants || [])[0];
-  const v2 = (variants || []).find((v) => v.jars === 2);
+  /* Every active bundle (2 jars, 3 jars, …) gets its own card, fewest jars first.
+     Bundles of the chosen size come first in line; if that size has none, show all.
+     Sold-out bundles are left out, since they can't be added. */
+  const allBundles = (variants || [])
+    .filter((v) => (Number(v.jars) || 1) > 1 && !(soldOut && soldOut(v)))
+    .sort((a, b) => (a.jars - b.jars) || ((a.sort || 0) - (b.sort || 0)));
+  const sameSize = allBundles.filter((v) => !v1 || !v.size_ml || !v1.size_ml || v.size_ml === v1.size_ml);
+  const bundles = sameSize.length ? sameSize : allBundles;
   const price1 = v1 ? v1.price_egp : (product ? product.price_egp : null);
   const deal1 = window.wasOf(v1);
   const outOfStock = soldOut ? soldOut(v1) : !!(product && (product.in_stock === false || (product.stock != null && product.stock <= 0)));
@@ -108,11 +115,18 @@ function Hero({ onAdd, added, product, variants, status, sizes, selected, onSele
             <CollapsibleRow key={r.title} title={r.title} open={open === i} onToggle={(n) => setOpen(n ? i : -1)}>{r.body}</CollapsibleRow>
           ))}
         </div>
-        {v2 && <BundleCard
-          title={market && market.code !== "EG" ? (ar ? "علبتين" : "2 jars")  /* the saving is set in EGP */
-            : ar ? ("علبتين — وفّري " + (v2.save_egp || 0) + " ج.م") : ("2 jars — save " + (v2.save_egp || 0) + " EGP")}
-          saving={(ar ? v2.badge_ar : v2.badge_en) || (ar ? "الأكثر طلبًا" : "Bundle")}
-          price={<span style={{ display: "grid", justifyItems: "end", gap: 2 }}>{window.money(v2.price_egp)}<OldPrice v={v2} size={11} /></span>} onAdd={() => onAdd(v2.key)} />}
+        {bundles.length > 0 && <div style={{ display: "grid", gap: "var(--space-3)" }}>
+          {bundles.map((b) => {
+            const label = (ar ? b.label_ar : b.label_en) || (ar ? b.jars + " علب" : b.jars + " jars");
+            const save = Number(b.save_egp) || 0;
+            return <BundleCard key={b.key}
+              thumbLabel={label}
+              title={market && market.code !== "EG" || !save ? label  /* the saving is set in EGP */
+                : ar ? (label + " — وفّري " + save + " ج.م") : (label + " — save " + save + " EGP")}
+              saving={(ar ? b.badge_ar : b.badge_en) || (ar ? "الأكثر طلبًا" : "Bundle")}
+              price={<span style={{ display: "grid", justifyItems: "end", gap: 2 }}>{window.money(b.price_egp)}<OldPrice v={b} size={11} /></span>} onAdd={() => onAdd(b.key)} />;
+          })}
+        </div>}
       </div>
     </section>
   );
